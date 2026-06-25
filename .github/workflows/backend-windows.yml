@@ -1,0 +1,55 @@
+name: Backend CI (Windows)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  php-tests:
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        working-directory: Nexora
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: mbstring, intl, pdo_sqlite, sqlite3, fileinfo, curl, openssl
+          coverage: none
+
+      - name: Get Composer cache dir
+        id: composer-cache
+        shell: pwsh
+        run: |
+          "dir=$((composer config cache-files-dir) -join '')" >> $env:GITHUB_OUTPUT
+
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('Nexora/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Prepare app key
+        shell: pwsh
+        run: |
+          if (!(Test-Path ".env")) {
+            Copy-Item ".env.example" ".env"
+          }
+          php artisan key:generate --force
+
+      - name: Run tests
+        run: vendor/bin/phpunit
+
